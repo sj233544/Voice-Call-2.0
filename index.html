@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0a0a0b">
-<title>Settings</title>
+<title>Translate..</title>
 <link rel="preconnect" href="https://esm.run" crossorigin>
 <link rel="modulepreload" href="https://esm.run/trystero@0.21.5/nostr">
 <style>
@@ -44,7 +44,6 @@ html,body{min-height:100%;background:var(--bg)}
 body{position:relative;isolation:isolate;justify-content:center;gap:24px;padding:clamp(22px,5vh,54px) 16px max(28px,env(safe-area-inset-bottom));color:var(--white);background:radial-gradient(ellipse at 50% 0%,#1b3150 0%,#0b1425 42%,#080d18 78%);overflow-x:hidden}
 body:before{content:"";position:fixed;z-index:-1;inset:0;pointer-events:none;background:radial-gradient(circle at 8% 72%,#163b3a55,transparent 34%),radial-gradient(circle at 95% 30%,#4a367033,transparent 30%)}
 body.blurred{filter:blur(30px)}
-/* No lined box around logo/content */
 body>div:nth-of-type(3){width:min(100%,480px);padding:clamp(22px,5vw,34px);border:0;background:transparent;border-radius:0;box-shadow:none;text-align:center}
 .wave-icon{width:82px;height:82px;margin:0 auto 18px;background:linear-gradient(145deg,#243c50,#17283a);border:1px solid #49677b;box-shadow:0 0 35px #67e0c022}
 .wave-icon svg{width:58px;height:40px}
@@ -63,7 +62,8 @@ p{color:var(--muted);font-size:14px}
 .pin-inputs{gap:clamp(4px,1.5vw,8px);padding:4px}
 .pin-inputs input{width:clamp(34px,9vw,44px);height:54px;border:1px solid #425873;border-radius:12px;background:#142238;color:#fff;font-size:24px;caret-color:var(--mint);user-select:text;-webkit-user-select:text}
 .pin-inputs input:focus{border-color:var(--mint);box-shadow:0 0 0 3px #67e0c022}
-body>div:nth-of-type(4){width:min(100%,480px);padding:20px;border:1px solid #263650;border-radius:26px;background:#101a2bcc;box-shadow:0 16px 48px #0005}
+/* No lined box around home/call buttons */
+body>div:nth-of-type(4){width:min(100%,480px);padding:20px;border:0;border-radius:0;background:transparent;box-shadow:none}
 #startScreen{width:100%;max-width:none}
 .btn{width:min(100%,330px);min-height:54px;border-radius:17px;background:linear-gradient(110deg,#2c9d8c,#367f91);box-shadow:0 9px 24px #1a9a8730;color:#fff;font-size:15px}
 .btn-secondary{background:#17263a;border:1px solid #40536e;color:#dce9f5;box-shadow:none}
@@ -121,8 +121,8 @@ button{transition:transform .16s ease,filter .16s ease}button:active{transform:s
 </div>
 <div id="callScreen" class="controls hidden">
 <div class="btn-wrap"><button class="round" id="muteBtn" type="button">🎤</button><span class="btn-label" id="muteLabel">Mute</span></div>
-<div class="btn-wrap"><button class="round end" id="endBtn" type="button">📞</button><span class="btn-label" id="endLabel">End Call</span></div>
 <div class="btn-wrap"><button class="round" id="listenBtn" type="button">🔊</button><span class="btn-label" id="listenLabel">Listen Off</span></div>
+<div class="btn-wrap"><button class="round end" id="endBtn" type="button">📞</button><span class="btn-label" id="endLabel">End Call</span></div>
 <div class="btn-wrap"><button class="round" id="speakerBtn" type="button">📢</button><span class="btn-label" id="speakerLabel">Speaker</span></div>
 <div class="btn-wrap"><button class="round" id="dimBtn" type="button">🌙</button><span class="btn-label">Screen Off</span></div>
 <div class="btn-wrap"><button class="round" id="screenLockBtn" type="button" aria-pressed="false">🔒</button><span class="btn-label" id="screenLockLabel">Lock Screen</span></div>
@@ -163,7 +163,7 @@ homeBtn.onclick=()=>{
   if(homeTapCount>=2){homeTapCount=0;clearTimeout(homeTapTimer);clearSession();freshReload();return;}
   homeBtn.innerText='⌂ Tap again for Homepage';homeBtn.classList.add('confirm');
   clearTimeout(homeTapTimer);
-  homeTapTimer=setTimeout(()=>{homeTapCount=0;homeBtn.innerText='⌂ Go to Homepage';homeBtn.classList.remove('confirm');},1000);
+  homeTapTimer=setTimeout(()=>{homeTapCount=0;homeBtn.innerText='⌂ Go to Homepage';homeBtn.classList.remove('confirm');},3000);
 };
 if(session){
   isResume=true;isGuest=session.role==='guest';pin=session.pin;roomId=session.roomId;expiry=session.exp;lockedDeviceId=session.lockedDeviceId||null;
