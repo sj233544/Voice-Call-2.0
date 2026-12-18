@@ -41,7 +41,6 @@ button{touch-action:manipulation}
 .fancy-box{margin:0 auto 8px;padding:18px 24px 14px;max-width:92vw;text-align:center;border-radius:24px;background:#121214;border:1px solid #3a2e34}
 .glow-text{font-family:"Segoe Script","Brush Script MT",cursive;font-size:42px;line-height:1.2;color:#cfa3b3}
 #blackScreen{display:none;position:fixed;inset:0;background:#000;z-index:9999;color:#2a2a2c;align-items:center;justify-content:center;font-size:14px;text-align:center;padding:20px}
-
 /* Refreshed interface */
 :root{color-scheme:dark;--bg:#080d18;--panel:#111a2b;--panel2:#172238;--line:#263650;--mint:#67e0c0;--lav:#b9a8ff;--muted:#9aa9bd;--white:#f4f7fb}
 html,body{min-height:100%;background:var(--bg)}
@@ -85,7 +84,6 @@ button{transition:transform .16s ease,filter .16s ease}
 button:active{transform:scale(.97)}
 .btn:focus-visible,.round:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
 #blackScreen{background:#02050a;color:#c3d1e2}
-
 /* Manual screen lock: blocks all page interaction except the unlock button. */
 #screenLockOverlay{
   display:none;position:fixed;inset:0;z-index:10001;
@@ -111,6 +109,23 @@ button:active{transform:scale(.97)}
 @media(min-width:700px){body{gap:20px}body>div:nth-of-type(2){padding:38px}body>div:nth-of-type(3){padding:24px}}
 @media(max-width:390px){body{gap:16px;padding-left:12px;padding-right:12px}body>div:nth-of-type(2){padding:20px 14px;border-radius:24px}body>div:nth-of-type(3){padding:16px 10px}.controls{gap:9px}.btn-wrap{width:56px}.round{width:54px;height:54px;border-radius:18px}}
 
+/* Six call buttons in 2 rows x 3 columns */
+#callScreen{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:18px 12px;
+  justify-items:center;
+  align-items:start;
+  width:100%;
+  max-width:340px;
+  margin:0 auto;
+}
+#callScreen.hidden{display:none!important}
+#callScreen .btn-wrap{width:100%;max-width:86px}
+@media(max-width:390px){
+  #callScreen{gap:14px 8px;max-width:300px}
+  #callScreen .btn-wrap{max-width:78px}
+}
 </style>
 </head>
 <body>
@@ -123,9 +138,7 @@ button:active{transform:scale(.97)}
   <button id="unlockScreenBtn" type="button">🔓 Unlock Screen</button>
 </div>
 <div>
-<div class="fancy-box"><h1 class="glow-text">Welcome </h1></div>
 <div class="wave-icon"><svg viewBox="0 0 76 52" fill="none"><rect x="2" y="20" width="5" height="12" rx="2.5" fill="#5f8a7c"/><rect x="11" y="14" width="5" height="24" rx="2.5" fill="#6d9a8a"/><rect x="20" y="7" width="5" height="38" rx="2.5" fill="#7fa99a"/><rect x="29" y="16" width="5" height="20" rx="2.5" fill="#5f8a7c"/><rect x="38" y="3" width="5" height="46" rx="2.5" fill="#cfa3b3"/><rect x="47" y="12" width="5" height="28" rx="2.5" fill="#6d9a8a"/><rect x="56" y="18" width="5" height="16" rx="2.5" fill="#5f8a7c"/><rect x="65" y="22" width="5" height="8" rx="2.5" fill="#6e6e73"/></svg></div>
-<h2 id="title">Voice Call</h2>
 <p id="status">Create a room or join a call</p>
 <p style="font-size:12px">🔒 7-digit PIN valid 2 hours for joining. Call can continue longer.</p>
 <p id="timer"></p>
@@ -149,7 +162,7 @@ button:active{transform:scale(.97)}
 <div class="btn-wrap"><button class="round" id="listenBtn" type="button" aria-label="Mute remote audio">🔊</button><span class="btn-label" id="listenLabel">Listen Off</span></div>
 <div class="btn-wrap"><button class="round" id="speakerBtn" type="button" aria-label="Change audio output">📢</button><span class="btn-label" id="speakerLabel">Speaker</span></div>
 <div class="btn-wrap"><button class="round" id="dimBtn" type="button" aria-label="Dim screen">🌙</button><span class="btn-label">Screen Off</span></div>
- <div class="btn-wrap"><button class="round" id="screenLockBtn" type="button" aria-label="Lock screen" aria-pressed="false">🔒</button><span class="btn-label" id="screenLockLabel">Lock Screen</span></div>
+<div class="btn-wrap"><button class="round" id="screenLockBtn" type="button" aria-label="Lock screen" aria-pressed="false">🔒</button><span class="btn-label" id="screenLockLabel">Lock Screen</span></div>
 </div>
 </div>
 <audio id="remoteAudio" autoplay playsinline></audio>
@@ -159,18 +172,14 @@ const VALID_MS=2*60*60*1000,SESSION_KEY='vc_session_v4_clean',DEVICE_KEY='vc_dev
 const APP_ID='sj233544-voice-call-v3';
 const RELAYS=['wss://relay.damus.io','wss://nos.lol','wss://relay.nostr.band','wss://relay.primal.net'];
 const RTC_CONFIG={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},{urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},{urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}],iceCandidatePoolSize:4};
-// Clear all old stuck sessions
 try{['vc_session_v1','vc_session_v2_nopin','vc_session_v3_pin7','vc_auto_resume'].forEach(k=>localStorage.removeItem(k));}catch(e){}
 if(location.hash)history.replaceState(null,'',location.pathname);
-// Trystero opens relay connections only when a room is started. Avoid probing every relay on page load.
-
 const $=id=>document.getElementById(id);
 const statusEl=$('status'),createBtn=$('createBtn'),joinBtn=$('joinBtn'),resetBtn=$('resetBtn'),copyPinBtn=$('copyPinBtn'),remoteAudio=$('remoteAudio'),blackScreen=$('blackScreen');
 remoteAudio.volume=.95;
 let myDeviceId='';
 try{myDeviceId=localStorage.getItem(DEVICE_KEY)||'';}catch(e){}
 if(!myDeviceId){myDeviceId=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now();try{localStorage.setItem(DEVICE_KEY,myDeviceId)}catch(e){}}
-
 function loadSession(){try{const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');if(!s||Date.now()>s.exp){localStorage.removeItem(SESSION_KEY);return null}return s}catch(e){return null}}
 function saveSession(){try{localStorage.setItem(SESSION_KEY,JSON.stringify(session))}catch(e){}}
 function clearSession(){try{localStorage.removeItem(SESSION_KEY)}catch(e){}}
@@ -182,14 +191,16 @@ let isScreenLocked=false,lockedEndTapCount=0,lockedEndTapTimer=null;
 let sendIdentity,sendReject,sendMute,sendPing,sendBye,identityTimer,countdownInt,qualityInt,heartbeatInt;
 const activePeers=new Set(),streamSentTo=new Set();
 let proximitySensor=null,lightSensor=null,sensorsStarted=false;
-
-function showPin(){ $('pinValue').innerText=pin; $('pinBox').style.display='block'; copyPinBtn.style.display=isGuest?'none':'inline-block'; startCountdown(); }
+function showPin(){
+  $('pinValue').innerText=pin;
+  $('pinBox').style.display='block';
+  copyPinBtn.style.display=isGuest?'none':'inline-block';
+  startCountdown();
+}
 function hidePin(){ $('pinBox').style.display='none'; }
 function freshReload(){ location.replace(location.pathname+'?fresh='+Date.now()); }
-
 if(session){
   isResume=true;isGuest=session.role==='guest';pin=session.pin;roomId=session.roomId;expiry=session.exp;lockedDeviceId=session.lockedDeviceId||null;
-  $('title').innerText=isGuest?'Rejoin Voice Call':'Resume Your Room';
   statusEl.innerText=isGuest?'Previous call found. Tap Rejoin Call.':'Previous room found. Tap Resume Room.';
   createBtn.innerText=isGuest?'Rejoin Call':'Resume Room';
   joinBtn.classList.add('hidden');
@@ -198,7 +209,6 @@ if(session){
   $('mainHint').innerText=isGuest?'Rejoin same PIN, or refresh for another call':'Resume same PIN, or create fresh new room';
   showPin();
 }
-
 createBtn.onclick=()=>start(isResume?isGuest:false);
 joinBtn.onclick=()=>{
   $('pinEntry').style.display='block';createBtn.classList.add('hidden');joinBtn.classList.add('hidden');
@@ -249,7 +259,6 @@ $('speakerBtn').onclick=async()=>{isSpeaker=!isSpeaker;$('speakerBtn').classList
   statusEl.innerText=isSpeaker?'📢 Speaker on':'📞 Earpiece';};
 $('dimBtn').onclick=()=>{manualDim=true;blackScreen.style.display='flex';};
 blackScreen.onclick=()=>{manualDim=false;blackScreen.style.display='none';};
-
 function setScreenLocked(locked){
   isScreenLocked=!!locked;
   const overlay=$('screenLockOverlay'),button=$('screenLockBtn');
@@ -260,7 +269,6 @@ function setScreenLocked(locked){
   button.setAttribute('aria-pressed',String(isScreenLocked));
   $('screenLockLabel').innerText=isScreenLocked?'Unlock Screen':'Lock Screen';
   if(isScreenLocked){
-    // Best-effort fullscreen: browsers and operating systems retain their own escape controls.
     const page=document.documentElement;
     if(!document.fullscreenElement && page.requestFullscreen){
       page.requestFullscreen().catch(()=>{});
@@ -278,8 +286,6 @@ function setScreenLocked(locked){
 }
 $('screenLockBtn').onclick=()=>setScreenLocked(!isScreenLocked);
 $('unlockScreenBtn').onclick=()=>setScreenLocked(false);
-
-// While locked, the overlay blocks webpage interactions except its two explicit controls.
 $('lockedEndBtn').onclick=()=>{
   lockedEndTapCount++;
   const remaining=3-lockedEndTapCount;
@@ -304,11 +310,9 @@ $('lockedEndBtn').onclick=()=>{
   },{passive:false});
 });
 $('endBtn').onclick=()=>endCall(false);
-// Keep the native context menu enabled so mobile users can long-press and Paste the PIN.
 document.addEventListener('visibilitychange',()=>{document.body.classList.toggle('blurred',document.hidden);});
 window.addEventListener('blur',()=>document.body.classList.add('blurred'));
 window.addEventListener('focus',()=>document.body.classList.remove('blurred'));
-
 function startCountdown(){clearInterval(countdownInt);const el=$('pinCountdown');
   const tick=()=>{const left=expiry-Date.now();
     if(left<=0){pinExpired=true;el.innerText=isCallActive?'PIN expired for joining. Call will continue.':'PIN expired.';clearInterval(countdownInt);return;}
@@ -319,7 +323,7 @@ function connectAlert(){try{navigator.vibrate&&navigator.vibrate([120,60,120])}c
   try{const ctx=new(window.AudioContext||window.webkitAudioContext)(),o=ctx.createOscillator(),g=ctx.createGain();
   o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(ctx.destination);o.start();
   g.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.35);o.stop(ctx.currentTime+.36);}catch(e){}}
-function applyLowLatency(){/* Keep browser-managed Opus/ICE defaults for stable audio. */}
+function applyLowLatency(){}
 async function checkQuality(){if(!room||!isCallActive)return;try{const peers=room.getPeers();let rtt=null;
   for(const id in peers){const stats=await peers[id].getStats();stats.forEach(r=>{if(r.type==='candidate-pair'&&r.state==='succeeded'&&r.currentRoundTripTime!=null)rtt=r.currentRoundTripTime*1000;});}
   $('quality').classList.remove('hidden');
@@ -342,7 +346,7 @@ function endedScreen(msg){
   statusEl.innerText=msg;
   const expired=pinExpired||Date.now()>expiry;
   if(expired){clearSession();hidePin();session=null;isResume=false;
-    $('title').innerText='Voice Call';createBtn.innerText='Create Room';createBtn.disabled=false;createBtn.classList.remove('hidden');
+    createBtn.innerText='Create Room';createBtn.disabled=false;createBtn.classList.remove('hidden');
     joinBtn.innerText='Join Call';joinBtn.disabled=false;joinBtn.classList.remove('hidden');
     resetBtn.classList.add('hidden');$('mainHint').innerText='Caller: Create Room | Receiver: Join Call';
   }else{
@@ -354,10 +358,8 @@ function endedScreen(msg){
   try{room&&room.leave()}catch(e){}room=null;
   try{localStream&&localStream.getTracks().forEach(t=>t.stop())}catch(e){}localStream=null;
   activePeers.clear();streamSentTo.clear();allowedPeerId=null;
-  // Resume/Rejoin now works because callStarted=false and session is kept
   createBtn.onclick=()=>{if(session)start(isGuest);else start(false);};
 }
-
 async function start(asGuest,code){
   if(callStarted)return;
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){statusEl.innerText='Microphone access requires HTTPS. Open this website using its GitHub Pages HTTPS address.';return;}
