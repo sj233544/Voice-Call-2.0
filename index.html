@@ -53,6 +53,8 @@ p{color:var(--muted);font-size:14px}
 #timer{font-variant-numeric:tabular-nums;font-size:20px;font-weight:700;color:var(--mint)}
 #quality,#remoteMute{padding:8px 12px;border-radius:12px;background:#0b1422;margin:10px auto 0;width:fit-content}
 #remoteMute{color:#ffc0cc}
+#audioDiagnostics{max-width:340px;margin:9px auto 0;padding:9px 12px;border:1px solid #263a50;border-radius:12px;background:#0b1422;color:#aab8ca;font-size:11px;line-height:1.5;text-align:left}
+#audioDiagnostics strong{color:#dce8f5}
 #pinBox{margin:22px auto 0;padding:18px 16px 16px;max-width:300px;border-radius:22px;border:1px solid #40516c;background:linear-gradient(145deg,#1c2c42,#111d30)}
 .pin-label{color:#a9b8cc;font-weight:700;letter-spacing:.2em}
 #pinValue{font-size:clamp(35px,10vw,44px);letter-spacing:.18em;padding-left:.18em;color:var(--mint);font-variant-numeric:tabular-nums}
@@ -107,6 +109,7 @@ button{transition:transform .16s ease,filter .16s ease}button:active{transform:s
 <p id="timer"></p>
 <p id="quality" class="hidden"><span class="dot" id="qDot"></span><span id="qText"></span></p>
 <p id="remoteMute" class="hidden">🔇 Other person muted mic</p>
+<div id="audioDiagnostics" class="hidden" aria-live="polite"><strong>Audio processing:</strong> waiting for microphone</div>
 <div id="pinBox"><div class="pin-label">7-Digit PIN</div><div id="pinValue">-------</div><div class="pin-note" id="pinCountdown"></div><button class="btn btn-small" id="copyPinBtn">Copy PIN</button></div>
 <div id="pinEntry"><p>Enter 7-digit PIN given by caller</p><div class="pin-inputs" id="pinInputs">
 <input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1">
@@ -139,7 +142,7 @@ try{['vc_session_v1','vc_session_v2_nopin','vc_session_v3_pin7','vc_auto_resume'
 if(location.hash)history.replaceState(null,'',location.pathname);
 const $=id=>document.getElementById(id);
 const statusEl=$('status'),createBtn=$('createBtn'),joinBtn=$('joinBtn'),resetBtn=$('resetBtn'),copyPinBtn=$('copyPinBtn'),remoteAudio=$('remoteAudio'),blackScreen=$('blackScreen'),homeBtn=$('homeBtn');
-remoteAudio.volume=.95;
+remoteAudio.volume=.78;
 let myDeviceId='';try{myDeviceId=localStorage.getItem(DEVICE_KEY)||'';}catch(e){}
 if(!myDeviceId){myDeviceId=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now();try{localStorage.setItem(DEVICE_KEY,myDeviceId)}catch(e){}}
 function loadSession(){try{const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');if(!s||Date.now()>s.exp){localStorage.removeItem(SESSION_KEY);return null}return s}catch(e){return null}}
@@ -192,10 +195,10 @@ pinInputs.forEach((input,idx)=>{
     if(!pasted)return;e.preventDefault();pinInputs.forEach((box,i)=>box.value=pasted[i]||'');
     pinInputs[Math.min(pasted.length,6)].focus();submitPinIfComplete();});
 });
-$('muteBtn').onclick=()=>{isMuted=!isMuted;if(localStream)localStream.getAudioTracks()[0].enabled=!isMuted;
+$('muteBtn').onclick=()=>{isMuted=!isMuted;if(localStream)localStream.getAudioTracks().forEach(track=>track.enabled=!isMuted);
   $('muteBtn').innerText=isMuted?'🔇':'🎤';$('muteBtn').classList.toggle('muted',isMuted);$('muteLabel').innerText=isMuted?'Unmute':'Mute';
   statusEl.innerText=isMuted?'🔇 You muted your mic':'🎤 Your mic is on';try{sendMute&&sendMute({muted:isMuted},allowedPeerId)}catch(e){}};
-$('listenBtn').onclick=()=>{isListenMuted=!isListenMuted;remoteAudio.muted=isListenMuted;remoteAudio.volume=isListenMuted?0:.95;
+$('listenBtn').onclick=()=>{isListenMuted=!isListenMuted;remoteAudio.muted=isListenMuted;remoteAudio.volume=isListenMuted?0:.78;
   $('listenBtn').innerText=isListenMuted?'🔇':'🔊';$('listenBtn').classList.toggle('muted',isListenMuted);$('listenLabel').innerText=isListenMuted?'Listen On':'Listen Off';};
 $('speakerBtn').onclick=async()=>{isSpeaker=!isSpeaker;$('speakerBtn').classList.toggle('muted',isSpeaker);$('speakerLabel').innerText=isSpeaker?'Earpiece':'Speaker';
   try{if(remoteAudio.setSinkId){const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput');
@@ -246,6 +249,30 @@ async function checkQuality(){if(!room||!isCallActive)return;try{const peers=roo
   else if(rtt<180){$('qDot').style.background='#3fbf6f';$('qText').innerText='Quality: Good';}
   else if(rtt<400){$('qDot').style.background='#e0b341';$('qText').innerText='Quality: Weak internet';}
   else{$('qDot').style.background='#d9534f';$('qText').innerText='Quality: Poor internet';}}catch(e){}}
+function audioSettingLabel(value){
+  if(value===true)return 'On';
+  if(value===false)return 'Off';
+  return 'Not reported by browser';
+}
+function updateAudioDiagnostics(){
+  const panel=$('audioDiagnostics');
+  if(!panel)return;
+  const track=localStream&&localStream.getAudioTracks?localStream.getAudioTracks()[0]:null;
+  if(!track){panel.classList.add('hidden');return;}
+  let settings={};
+  try{settings=track.getSettings?track.getSettings():{};}catch(e){}
+  const supported=(()=>{try{return navigator.mediaDevices.getSupportedConstraints? navigator.mediaDevices.getSupportedConstraints():{};}catch(e){return {};}})();
+  const line=(name,key)=>name+': '+audioSettingLabel(settings[key]);
+  const supportedLine=(name,key)=>name+': '+(supported[key]?'supported':'not reported');
+  panel.innerHTML='<strong>Audio processing status</strong><br>'+
+    line('Echo cancellation','echoCancellation')+' · '+
+    line('Noise suppression','noiseSuppression')+' · '+
+    line('Auto gain control','autoGainControl')+'<br>'+
+    '<span>Browser API: '+supportedLine('AEC','echoCancellation')+', '+
+    supportedLine('noise reduction','noiseSuppression')+'. '+
+    'Values are reported by the browser; “not reported” does not always mean disabled.</span>';
+  panel.classList.remove('hidden');
+}
 function setCovered(c){if(isCallActive&&!manualDim)blackScreen.style.display=c?'flex':'none';}
 function startSensors(){if(sensorsStarted)return;sensorsStarted=true;
   try{if('ProximitySensor' in window){proximitySensor=new ProximitySensor({frequency:5});proximitySensor.addEventListener('reading',()=>setCovered(proximitySensor.near===true));proximitySensor.start();}}catch(e){}
@@ -256,7 +283,7 @@ function sendStreamFast(id){if(!localStream||streamSentTo.has(id))return;if(isCa
 function endedScreen(msg){
   remoteEnded=true;isCallActive=false;hasConnected=false;callStarted=false;updateHomeBtn();setScreenLocked(false);stopSensors();
   clearInterval(qualityInt);clearInterval(heartbeatInt);clearInterval(identityTimer);
-  $('quality').classList.add('hidden');$('remoteMute').classList.add('hidden');
+  $('quality').classList.add('hidden');$('remoteMute').classList.add('hidden');$('audioDiagnostics').classList.add('hidden');
   $('callScreen').classList.add('hidden');$('startScreen').classList.remove('hidden');statusEl.innerText=msg;
   const expired=pinExpired||Date.now()>expiry;
   if(expired){clearSession();hidePin();session=null;isResume=false;
@@ -276,7 +303,16 @@ async function start(asGuest,code){
   if(callStarted)return;
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){statusEl.innerText='Microphone access requires HTTPS.';return;}
   callStarted=true;remoteEnded=false;updateHomeBtn();
-  const micPromise=navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false}).then(stream=>({stream}),error=>({error}));
+  const micConstraints={
+    audio:{
+      echoCancellation:{ideal:true},
+      noiseSuppression:{ideal:true},
+      autoGainControl:{ideal:true},
+      channelCount:{ideal:1}
+    },
+    video:false
+  };
+  const micPromise=navigator.mediaDevices.getUserMedia(micConstraints).then(stream=>({stream}),error=>({error}));
   if(!isResume){isGuest=asGuest;
     pin=isGuest?code:String(1000000+(crypto.getRandomValues(new Uint32Array(1))[0]%9000000));
     if(!/^\d{7}$/.test(pin)){callStarted=false;return;}
@@ -312,7 +348,7 @@ async function start(asGuest,code){
     const reconnect=everConnected&&!isCallActive;
     allowedPeerId=id;hasConnected=true;everConnected=true;lastPeerSeen=Date.now();
     session.used=true;saveSession();clearInterval(identityTimer);hidePin();resetBtn.classList.add('hidden');
-    remoteAudio.srcObject=stream;remoteAudio.muted=isListenMuted;remoteAudio.volume=isListenMuted?0:.95;
+    remoteAudio.srcObject=stream;remoteAudio.muted=isListenMuted;remoteAudio.volume=isListenMuted?0:.78;
     isCallActive=true;updateHomeBtn();remoteAudio.play().catch(()=>{});
     $('startScreen').classList.add('hidden');$('callScreen').classList.remove('hidden');
     statusEl.innerText=reconnect?'✅ Reconnected':'✅ Connected';connectAlert();
@@ -326,7 +362,7 @@ async function start(asGuest,code){
     if(remoteEnded||id!==allowedPeerId)return;
     allowedPeerId=null;isCallActive=false;hasConnected=false;updateHomeBtn();setScreenLocked(false);stopSensors();
     clearInterval(qualityInt);clearInterval(heartbeatInt);
-    $('quality').classList.add('hidden');$('remoteMute').classList.add('hidden');
+    $('quality').classList.add('hidden');$('remoteMute').classList.add('hidden');$('audioDiagnostics').classList.add('hidden');
     if(pinExpired||Date.now()>expiry){pinExpired=true;endedScreen('⚠️ Call ended. PIN expired, start fresh.');return;}
     statusEl.innerText='🔄 Disconnected. Auto-reconnecting with same PIN...';showPin();
     $('callScreen').classList.add('hidden');$('startScreen').classList.remove('hidden');
@@ -338,7 +374,9 @@ async function start(asGuest,code){
     resetBtn.disabled=false;resetBtn.classList.remove('hidden');
     try{room.leave()}catch(err){}room=null;return;}
   localStream=micResult.stream;
-  if(isMuted)localStream.getAudioTracks()[0].enabled=false;
+  const micTracks=localStream.getAudioTracks();
+  micTracks.forEach(track=>{track.enabled=!isMuted;});
+  updateAudioDiagnostics();
   activePeers.forEach(id=>sendStreamFast(id));
   if(!isGuest)setTimeout(()=>{if(!hasConnected&&!remoteEnded)statusEl.innerText='Room is ready. Share the 7-digit PIN and keep this page open.';},1200);
   if(isGuest)setTimeout(()=>{if(!hasConnected&&!remoteEnded){statusEl.innerText='No caller found yet. Check the PIN and make sure the caller has created the room.';
